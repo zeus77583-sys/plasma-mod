@@ -3,18 +3,35 @@ package com.plasma;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.client.particle.v1.ParticleFactoryRegistry;
+import net.minecraft.client.particle.CloudParticle;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.util.InputUtil;
 import org.lwjgl.glfw.GLFW;
 
+import java.util.HashSet;
+import java.util.Set;
+
 public class PlasmaClient implements ClientModInitializer {
     private static KeyBinding dashKey;
+    private static final Set<Integer> FLAT = new HashSet<>();
+
+    public static boolean isFlat(int entityId) { return FLAT.contains(entityId); }
     private boolean jumpWasDown = false;
     private int airTicks = 0;
 
     @Override
     public void onInitializeClient() {
+        ClientPlayNetworking.registerGlobalReceiver(FlatPayload.ID, (payload, ctx) -> {
+            if (payload.flat()) FLAT.add(payload.entityId());
+            else FLAT.remove(payload.entityId());
+        });
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> FLAT.clear());
+
+        ParticleFactoryRegistry.getInstance().register(PlasmaMod.DUST, CloudParticle.CloudFactory::new);
+
         dashKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "key.plasma.dash", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_R, "category.plasma"));
 

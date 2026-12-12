@@ -1,6 +1,12 @@
 {
   "item.plasma.plasma_crossbow": "Ballesta de Plasma",
   "item.plasma.plasma_bottle": "Botella de Plasma",
+  "item.plasma.plasma_bundle": "Saco de Plasma",
+  "item.plasma.plasma_horn": "Cuerno de Plasma",
+  "item.plasma.plasma_spyglass": "Catalejo de Plasma",
+  "item.plasma.plasma_rod": "Caña de Plasma",
+  "item.plasma.plasma_elytra": "Elytra de Plasma",
+  "item.plasma.plasma_bell": "Campana de Plasma",
   "key.plasma.dash": "Dash de Plasma",
   "category.plasma": "Plasma"
 }
