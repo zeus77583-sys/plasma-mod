@@ -1,1 +1,1 @@
-{ "parent": "minecraft:item/crossbow" }
+{ "parent": "minecraft:item/generated", "textures": { "layer0": "plasma:item/plasma_crossbow" } }

@@ -1,1 +1,1 @@
-{ "parent": "minecraft:item/generated", "textures": { "layer0": "minecraft:item/experience_bottle" } }
+{ "parent": "minecraft:item/generated", "textures": { "layer0": "plasma:item/plasma_bottle" } }
