@@ -1,0 +1,43 @@
+package com.plasma;
+
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.minecraft.client.option.KeyBinding;
+import net.minecraft.client.util.InputUtil;
+import org.lwjgl.glfw.GLFW;
+
+public class PlasmaClient implements ClientModInitializer {
+    private static KeyBinding dashKey;
+    private boolean jumpWasDown = false;
+    private int airTicks = 0;
+
+    @Override
+    public void onInitializeClient() {
+        dashKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                "key.plasma.dash", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_R, "category.plasma"));
+
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            var p = client.player;
+            if (p == null) return;
+
+            boolean jump = client.options.jumpKey.isPressed();
+            airTicks = p.isOnGround() ? 0 : airTicks + 1;
+
+            // segundo salto en el aire (nueva pulsación)
+            if (jump && !jumpWasDown && airTicks > 2 && !p.getAbilities().flying
+                    && !p.isClimbing() && !p.isTouchingWater()) {
+                ClientPlayNetworking.send(new PlasmaPayload(0, 0, 0));
+            }
+            jumpWasDown = jump;
+
+            // dash según la dirección en que te mueves (W/A/S/D)
+            while (dashKey.wasPressed()) {
+                int f = (client.options.forwardKey.isPressed() ? 1 : 0) - (client.options.backKey.isPressed() ? 1 : 0);
+                int s = (client.options.rightKey.isPressed() ? 1 : 0) - (client.options.leftKey.isPressed() ? 1 : 0);
+                ClientPlayNetworking.send(new PlasmaPayload(1, f, s));
+            }
+        });
+    }
+}
