@@ -15,6 +15,7 @@ import net.fabricmc.fabric.api.particle.v1.FabricParticleTypes;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.ItemEntity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.attribute.EntityAttribute;
@@ -58,12 +59,17 @@ import java.util.UUID;
 
 /** Segundo personaje: Terrak. Sin dash ni doble salto. */
 public class Terrak {
-    public record TerrakData(boolean active, List<String> immune) {
-        public static final TerrakData DEFAULT = new TerrakData(false, List.of());
+    public record TerrakData(boolean active, List<String> immune, boolean level3Used) {
+        public static final TerrakData DEFAULT = new TerrakData(false, List.of(), false);
         public static final Codec<TerrakData> CODEC = RecordCodecBuilder.create(i -> i.group(
                 Codec.BOOL.fieldOf("active").forGetter(TerrakData::active),
-                Codec.STRING.listOf().optionalFieldOf("immune", List.of()).forGetter(TerrakData::immune)
+                Codec.STRING.listOf().optionalFieldOf("immune", List.of()).forGetter(TerrakData::immune),
+                Codec.BOOL.optionalFieldOf("level3_used", false).forGetter(TerrakData::level3Used)
         ).apply(i, TerrakData::new));
+
+        public TerrakData withActive(boolean v) { return new TerrakData(v, immune, level3Used); }
+        public TerrakData withImmune(List<String> v) { return new TerrakData(active, v, level3Used); }
+        public TerrakData withLevel3Used(boolean v) { return new TerrakData(active, immune, v); }
     }
 
     public static final AttachmentType<TerrakData> DATA = AttachmentRegistry.<TerrakData>builder()
@@ -153,7 +159,7 @@ public class Terrak {
                 if (key != null && atk != p && d.immune().stream().noneMatch(s -> s.startsWith(key + "|"))) {
                     List<String> list = new ArrayList<>(d.immune());
                     list.add(key + "|" + atk.getName().getString());
-                    p.setAttached(DATA, new TerrakData(true, list));
+                    p.setAttached(DATA, d.withImmune(list));
                     p.getServer().getPlayerManager().broadcast(
                             Text.literal("§6Terrak desarrolló inmunidad contra " + atk.getName().getString()), false);
                 }
@@ -165,6 +171,8 @@ public class Terrak {
 
         ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> {
             STATE.remove(newPlayer.getUuid());
+            TerrakData nd = newPlayer.getAttachedOrCreate(DATA);
+            if (nd.level3Used()) newPlayer.setAttached(DATA, nd.withLevel3Used(false));
             if (isTerrak(newPlayer)) giveKit(newPlayer);
         });
 
@@ -188,7 +196,7 @@ public class Terrak {
         } else {
             if (PlasmaMod.isPlasma(p)) PlasmaMod.deactivatePlasma(p);
             TerrakData d = p.getAttachedOrCreate(DATA);
-            p.setAttached(DATA, new TerrakData(true, d.immune()));
+            p.setAttached(DATA, d.withActive(true));
             giveKit(p);
             p.sendMessage(Text.literal("§6¡Eres Terrak!"), true);
         }
@@ -203,7 +211,7 @@ public class Terrak {
         s.excaliburUntil = 0;
         applyStats(p);
         STATE.remove(p.getUuid());
-        p.setAttached(DATA, new TerrakData(false, d.immune())); // conserva sus inmunidades
+        p.setAttached(DATA, d.withActive(false)); // conserva sus inmunidades
         p.getInventory().remove(Terrak::isTerrakItem, Integer.MAX_VALUE, p.getInventory());
     }
 
@@ -369,16 +377,26 @@ public class Terrak {
         t.addStatusEffect(new StatusEffectInstance(StatusEffects.SLOWNESS, 60, 6, false, false, false));
         SUNK.add(new Sunk(t, t.getX(), t.getY(), t.getZ(), depth, p.getServer().getTicks() + 60));
 
-        // roba los objetos que haya en el suelo alrededor del enemigo
+        // roba una o varias piezas de la armadura que lleva puesta el enemigo
+        EquipmentSlot[] slots = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
+        List<EquipmentSlot> worn = new ArrayList<>();
+        for (EquipmentSlot sl : slots) {
+            if (!t.getEquippedStack(sl).isEmpty()) worn.add(sl);
+        }
         int taken = 0;
-        for (ItemEntity ie : w.getEntitiesByClass(ItemEntity.class, t.getBoundingBox().expand(8), x -> !x.isRemoved())) {
-            ItemStack stack = ie.getStack().copy();
-            ie.discard();
-            p.getInventory().offerOrDrop(stack);
-            taken++;
+        if (!worn.isEmpty()) {
+            java.util.Collections.shuffle(worn);
+            int n = 1 + p.getRandom().nextInt(worn.size());
+            for (int k = 0; k < n; k++) {
+                EquipmentSlot sl = worn.get(k);
+                ItemStack piece = t.getEquippedStack(sl).copy();
+                t.equipStack(sl, ItemStack.EMPTY);
+                p.getInventory().offerOrDrop(piece);
+                taken++;
+            }
         }
         p.sendMessage(Text.literal("§6Mano subterránea: §f" + t.getName().getString()
-                + (taken > 0 ? " §7(robaste " + taken + " objeto(s))" : "")), true);
+                + (taken > 0 ? " §7(robaste " + taken + " pieza(s) de armadura)" : " §7(sin armadura)")), true);
         return true;
     }
 
@@ -411,13 +429,27 @@ public class Terrak {
     // 3. Potenciación: cada uso sube un nivel (1, 2, 3) y luego se apaga
     private static boolean power(ServerPlayerEntity p) {
         State s = st(p);
-        s.power = (s.power + 1) % 4;
+        TerrakData d = p.getAttachedOrCreate(DATA);
+        int next = (s.power + 1) % 4;
+        boolean blocked = false;
+        if (next == 3) {
+            if (d.level3Used()) {
+                blocked = true;
+                p.sendMessage(Text.literal("§cEl nivel 3 solo se puede usar una vez por vida"), true);
+                next = 0;
+            } else {
+                p.setAttached(DATA, d.withLevel3Used(true));
+            }
+        }
+        s.power = next;
         applyStats(p);
         p.getServerWorld().spawnParticles(DUST_MEDIUM, p.getX(), p.getY() + 1, p.getZ(), 10, 0.5, 0.6, 0.5, 0.02);
         p.getServerWorld().playSound(null, p.getX(), p.getY(), p.getZ(),
                 SoundEvents.ENTITY_IRON_GOLEM_REPAIR, SoundCategory.PLAYERS, 1f, 0.7f);
-        p.sendMessage(Text.literal(s.power == 0 ? "§7Potenciación desactivada"
-                : "§6Potenciación nivel " + s.power), true);
+        if (!blocked) {
+            p.sendMessage(Text.literal(s.power == 0 ? "§7Potenciación desactivada"
+                    : "§6Potenciación nivel " + s.power), true);
+        }
         return true;
     }
 

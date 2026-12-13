@@ -85,7 +85,7 @@ public class PlasmaMod implements ModInitializer {
 
     @Override
     public void onInitialize() {
-        LOGGER.info("[Plasma] v1.2.0 cargado");
+        LOGGER.info("[Plasma] v1.2.1 cargado");
         Terrak.init();
         PLASMA_CROSSBOW = Registry.register(Registries.ITEM, Identifier.of(MOD_ID, "plasma_crossbow"),
                 new PlasmaCrossbowItem(new Item.Settings().maxCount(1)));
