@@ -100,6 +100,10 @@ public class Terrak {
     private record Tele(UUID who, Vec3d dest, int atTick) {}
     private record Charge(UUID who, Vec3d dir, int endTick, float damage, Set<UUID> hit) {}
 
+    /** Cuánto daño reduce la adaptación de Terrak (25%). */
+    private static final float ADAPT_REDUCTION = 0.25f;
+    private static boolean ADAPTING = false;
+
     private static final Map<UUID, State> STATE = new HashMap<>();
     private static final List<Sunk> SUNK = new ArrayList<>();
     private static final List<Tele> TELE = new ArrayList<>();
@@ -132,19 +136,31 @@ public class Terrak {
 
         ItemGroupEvents.modifyEntriesEvent(ItemGroups.COMBAT).register(e -> ITEMS.values().forEach(e::add));
 
+        // /terrak (alterna) · /terrak on · /terrak off — lo puede usar cualquier jugador
         CommandRegistrationCallback.EVENT.register((dispatcher, registry, env) ->
-                dispatcher.register(CommandManager.literal("terrak").executes(ctx -> {
-                    toggle(ctx.getSource().getPlayerOrThrow());
-                    return 1;
-                })));
+                dispatcher.register(CommandManager.literal("terrak")
+                        .requires(src -> true)
+                        .executes(ctx -> runCommand(ctx.getSource(), 0))
+                        .then(CommandManager.literal("on").executes(ctx -> runCommand(ctx.getSource(), 1)))
+                        .then(CommandManager.literal("off").executes(ctx -> runCommand(ctx.getSource(), 2)))));
 
-        // Venganza adaptativa: inmunidad frente a quien ya lo derrotó
+        // Venganza adaptativa: SOLO Terrak se adapta, y solo un 25% (recibe 25% menos de daño)
+        // frente a quien ya lo derrotó. Plasma y cualquier otro jugador no tienen esta adaptación.
         ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) -> {
-            if (entity instanceof ServerPlayerEntity p && isTerrak(p)) {
+            if (ADAPTING) return true; // reaplicando el daño reducido
+            if (amount > 0 && entity instanceof ServerPlayerEntity p && isTerrak(p)) {
                 String key = keyOf(source.getAttacker());
                 if (key != null) {
                     for (String s : p.getAttachedOrCreate(DATA).immune()) {
-                        if (s.startsWith(key + "|")) return false;
+                        if (s.startsWith(key + "|")) {
+                            ADAPTING = true;
+                            try {
+                                p.damage(source, amount * (1f - ADAPT_REDUCTION));
+                            } finally {
+                                ADAPTING = false;
+                            }
+                            return false; // se cancela el golpe original; ya se aplicó el reducido
+                        }
                     }
                 }
             }
@@ -161,7 +177,7 @@ public class Terrak {
                     list.add(key + "|" + atk.getName().getString());
                     p.setAttached(DATA, d.withImmune(list));
                     p.getServer().getPlayerManager().broadcast(
-                            Text.literal("§6Terrak desarrolló inmunidad contra " + atk.getName().getString()), false);
+                            Text.literal("§6Terrak se adaptó (25%) contra " + atk.getName().getString()), false);
                 }
                 // los ítems de habilidad no se caen: se devuelven al reaparecer
                 p.getInventory().remove(Terrak::isTerrakItem, Integer.MAX_VALUE, p.getInventory());
@@ -188,6 +204,27 @@ public class Terrak {
     }
 
     // ---------- activar / desactivar ----------
+
+    /** mode: 0 = alternar, 1 = activar, 2 = desactivar. Siempre responde en el chat. */
+    private static int runCommand(net.minecraft.server.command.ServerCommandSource src, int mode) {
+        ServerPlayerEntity p = src.getPlayer();
+        if (p == null) {
+            src.sendError(Text.literal("Solo un jugador puede usar /terrak"));
+            return 0;
+        }
+        try {
+            boolean on = isTerrak(p);
+            if (mode == 1 && on) { p.sendMessage(Text.literal("§6Ya eres Terrak")); return 1; }
+            if (mode == 2 && !on) { p.sendMessage(Text.literal("§7No eres Terrak")); return 1; }
+            toggle(p);
+            p.sendMessage(Text.literal(isTerrak(p) ? "§6¡Ahora eres Terrak!" : "§7Ya no eres Terrak"));
+            return 1;
+        } catch (Throwable t) {
+            PlasmaMod.LOGGER.error("[Plasma] error en /terrak", t);
+            src.sendError(Text.literal("Error en /terrak: " + t));
+            return 0;
+        }
+    }
 
     private static void toggle(ServerPlayerEntity p) {
         if (isTerrak(p)) {
@@ -536,15 +573,15 @@ public class Terrak {
         return true;
     }
 
-    // 6. Venganza adaptativa: pasiva; este ítem muestra de quién eres inmune
+    // 6. Venganza adaptativa: pasiva (25%); este ítem muestra a quién te has adaptado
     private static boolean vengeance(ServerPlayerEntity p) {
         List<String> im = p.getAttachedOrCreate(DATA).immune();
         if (im.isEmpty()) {
-            p.sendMessage(Text.literal("§7Aún no eres inmune a nadie"), true);
+            p.sendMessage(Text.literal("§7Aún no te adaptas a nadie"), true);
         } else {
             List<String> names = new ArrayList<>();
             for (String s : im) names.add(s.substring(s.indexOf('|') + 1));
-            p.sendMessage(Text.literal("§6Inmune a: §f" + String.join(", ", names)), true);
+            p.sendMessage(Text.literal("§6Adaptado (25%) a: §f" + String.join(", ", names)), true);
         }
         return true;
     }
