@@ -95,7 +95,7 @@ public class Abilities {
         return true;
     }
 
-    // Caña: roba un ítem al azar de un jugador por 8 segundos
+    // Caña: roba un ítem al azar de un jugador (se queda contigo)
     private static boolean rod(ServerPlayerEntity p) {
         EntityHitResult hit = lookingAt(p, 25, true);
         if (hit == null) {
@@ -111,7 +111,7 @@ public class Abilities {
         List<Integer> slots = new ArrayList<>();
         for (int i = 0; i < t.getInventory().size(); i++) {
             ItemStack s = t.getInventory().getStack(i);
-            if (!s.isEmpty() && !PlasmaMod.isModItem(s)) slots.add(i);
+            if (!s.isEmpty() && !PlasmaMod.isModItem(s) && !Terrak.isTerrakItem(s)) slots.add(i);
         }
         if (slots.isEmpty()) {
             p.sendMessage(Text.literal("No tiene nada que robar"), true);
@@ -121,9 +121,8 @@ public class Abilities {
         ItemStack taken = t.getInventory().getStack(slot).copy();
         t.getInventory().setStack(slot, ItemStack.EMPTY);
         p.getInventory().setStack(free, taken.copy());
-        STOLEN.add(new Stolen(p.getUuid(), t.getUuid(), taken, p.getServer().getTicks() + 160));
         t.sendMessage(Text.literal("§c¡Plasma te robó " + taken.getName().getString() + "!"), true);
-        p.sendMessage(Text.literal("§aRobaste " + taken.getName().getString() + " (8 s)"), true);
+        p.sendMessage(Text.literal("§aRobaste " + taken.getName().getString()), true);
         return true;
     }
 
