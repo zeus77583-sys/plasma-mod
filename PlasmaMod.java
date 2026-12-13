@@ -32,6 +32,8 @@ import net.minecraft.item.ItemGroups;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.particle.ParticleTypes;
+import net.minecraft.sound.SoundCategory;
+import net.minecraft.sound.SoundEvents;
 import net.minecraft.registry.Registries;
 import net.minecraft.registry.Registry;
 import net.minecraft.server.command.CommandManager;
@@ -45,6 +47,9 @@ import net.minecraft.util.ActionResult;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.Vec3d;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
@@ -56,6 +61,7 @@ import java.util.UUID;
 
 public class PlasmaMod implements ModInitializer {
     public static final String MOD_ID = "plasma";
+    public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
 
     // Estado de Plasma por jugador (se guarda en el mundo y sobrevive a la muerte)
     public static final AttachmentType<PlasmaData> DATA = AttachmentRegistry.<PlasmaData>builder()
@@ -75,13 +81,12 @@ public class PlasmaMod implements ModInitializer {
     private static final int FLAT_TICKS = 80;
     private static final Set<UUID> DOUBLE_JUMP_USED = new HashSet<>();
     private static final Map<UUID, Integer> DASH_READY_TICK = new HashMap<>();
-    private static final List<Homing> HOMING = new ArrayList<>();
     private static final Map<UUID, List<ItemStack>> SAVED_ITEMS = new HashMap<>();
-
-    private record Homing(FireworkRocketEntity rocket, Entity target) {}
 
     @Override
     public void onInitialize() {
+        LOGGER.info("[Plasma] v1.2.0 cargado");
+        Terrak.init();
         PLASMA_CROSSBOW = Registry.register(Registries.ITEM, Identifier.of(MOD_ID, "plasma_crossbow"),
                 new PlasmaCrossbowItem(new Item.Settings().maxCount(1)));
         PLASMA_BOTTLE = Registry.register(Registries.ITEM, Identifier.of(MOD_ID, "plasma_bottle"),
@@ -190,15 +195,6 @@ public class PlasmaMod implements ModInitializer {
                 if (fp != null) sendFlat(fp, false);
                 return true;
             });
-            // Cohetes teledirigidos
-            HOMING.removeIf(h -> {
-                if (h.rocket().isRemoved() || !h.target().isAlive()
-                        || h.target().getWorld() != h.rocket().getWorld()) return true;
-                Vec3d to = aim(h.target()).subtract(h.rocket().getPos());
-                h.rocket().setVelocity(to.normalize().multiply(1.1));
-                h.rocket().velocityModified = true;
-                return false;
-            });
         });
     }
 
@@ -221,6 +217,10 @@ public class PlasmaMod implements ModInitializer {
     private static void flatten(ServerPlayerEntity p) {
         FLAT_UNTIL.put(p.getUuid(), p.getServer().getTicks() + FLAT_TICKS);
         sendFlat(p, true);
+        p.addStatusEffect(new StatusEffectInstance(StatusEffects.SLOWNESS, FLAT_TICKS, 1, true, false, false));
+        p.getServerWorld().playSound(null, p.getX(), p.getY(), p.getZ(),
+                SoundEvents.BLOCK_ANVIL_LAND, SoundCategory.PLAYERS, 0.6f, 1.2f);
+        p.sendMessage(Text.literal("§7¡Aplastado!"), true);
         p.getServerWorld().spawnParticles(DUST, p.getX(), p.getY() + 0.1, p.getZ(), 15, 0.6, 0.05, 0.6, 0.05);
     }
 
@@ -246,13 +246,18 @@ public class PlasmaMod implements ModInitializer {
         return e.getPos().add(0, e.getHeight() / 2.0, 0);
     }
 
+    public static void deactivatePlasma(ServerPlayerEntity p) {
+        p.setAttached(DATA, PlasmaData.DEFAULT);
+        p.getInventory().remove(PlasmaMod::isModItem, Integer.MAX_VALUE, p.getInventory());
+    }
+
     private static void toggle(ServerPlayerEntity p) {
         PlasmaData d = p.getAttachedOrCreate(DATA);
         if (d.active()) {
-            p.setAttached(DATA, PlasmaData.DEFAULT);
-            p.getInventory().remove(PlasmaMod::isModItem, Integer.MAX_VALUE, p.getInventory());
+            deactivatePlasma(p);
             p.sendMessage(Text.literal("Ya no eres Plasma"), true);
         } else {
+            Terrak.deactivate(p);
             p.setAttached(DATA, new PlasmaData(true, PlasmaData.MAX_LIVES));
             giveIfMissing(p, PLASMA_CROSSBOW);
             giveIfMissing(p, PLASMA_BOTTLE);
@@ -307,28 +312,18 @@ public class PlasmaMod implements ModInitializer {
         p.getServerWorld().spawnParticles(ParticleTypes.FLAME, p.getX(), p.getY() + 0.5, p.getZ(), 15, 0.3, 0.3, 0.3, 0.02);
     }
 
-    public static void fireHomingRocket(ServerPlayerEntity p) {
+    public static void fireRocket(ServerPlayerEntity p) {
         ServerWorld w = p.getServerWorld();
-
-        // jugador más cercano (máx. 100 bloques)
-        ServerPlayerEntity target = null;
-        double best = 100 * 100;
-        for (ServerPlayerEntity o : w.getPlayers()) {
-            if (o == p || o.isSpectator() || !o.isAlive()) continue;
-            double d = o.squaredDistanceTo(p);
-            if (d < best) { best = d; target = o; }
-        }
 
         ItemStack rocket = new ItemStack(Items.FIREWORK_ROCKET);
         rocket.set(DataComponentTypes.FIREWORKS, new FireworksComponent(6, List.of(
                 new FireworkExplosionComponent(FireworkExplosionComponent.Type.LARGE_BALL,
                         IntList.of(0xFF5500), IntList.of(0xFFAA00), true, false))));
 
-        Vec3d start = p.getEyePos().add(p.getRotationVec(1f).multiply(1.0));
+        Vec3d look = p.getRotationVec(1f);
+        Vec3d start = p.getEyePos().add(look);
         FireworkRocketEntity r = new FireworkRocketEntity(w, rocket, p, start.x, start.y - 0.15, start.z, true);
-        Vec3d dir = target != null ? aim(target).subtract(start).normalize() : p.getRotationVec(1f);
-        r.setVelocity(dir.multiply(1.1));
+        r.setVelocity(look.multiply(1.6)); // recto, hacia donde miras
         w.spawnEntity(r);
-        if (target != null) HOMING.add(new Homing(r, target));
     }
 }

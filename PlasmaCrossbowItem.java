@@ -12,7 +12,7 @@ import net.minecraft.util.TypedActionResult;
 import net.minecraft.world.World;
 
 public class PlasmaCrossbowItem extends Item {
-    public static final int COOLDOWN = 40; // 2 segundos
+    public static final int COOLDOWN = 400; // 20 segundos
 
     public PlasmaCrossbowItem(Settings settings) { super(settings); }
 
@@ -25,7 +25,7 @@ public class PlasmaCrossbowItem extends Item {
             user.sendMessage(Text.literal("Solo Plasma puede usar esto"), true);
             return TypedActionResult.fail(stack);
         }
-        PlasmaMod.fireHomingRocket((ServerPlayerEntity) user);
+        PlasmaMod.fireRocket((ServerPlayerEntity) user);
         user.getItemCooldownManager().set(this, COOLDOWN);
         world.playSound(null, user.getX(), user.getY(), user.getZ(),
                 SoundEvents.ITEM_CROSSBOW_SHOOT, SoundCategory.PLAYERS, 1f, 1f);

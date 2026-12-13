@@ -18,6 +18,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(ItemRenderer.class)
 public abstract class ItemRendererMixin {
+    private static boolean plasma$logged = false;
+
     @Shadow
     public abstract void renderItem(ItemStack stack, ModelTransformationMode mode, boolean leftHanded,
                                     MatrixStack matrices, VertexConsumerProvider vertexConsumers,
@@ -38,6 +40,10 @@ public abstract class ItemRendererMixin {
         BakedModel vanilla = MinecraftClient.getInstance().getBakedModelManager()
                 .getModel(ModelIdentifier.ofInventoryVariant(Identifier.of("minecraft", "crossbow")));
         if (model == vanilla) return;
+        if (!plasma$logged) {
+            plasma$logged = true;
+            PlasmaMod.LOGGER.info("[Plasma] mixin de ballesta en mano activo");
+        }
         this.renderItem(stack, mode, leftHanded, matrices, vertexConsumers, light, overlay, vanilla);
         ci.cancel();
     }

@@ -8,5 +8,13 @@
   "item.plasma.plasma_elytra": "Elytra de Plasma",
   "item.plasma.plasma_bell": "Campana de Plasma",
   "key.plasma.dash": "Dash de Plasma",
-  "category.plasma": "Plasma"
+  "category.plasma": "Plasma",
+  "item.plasma.terrak_hand": "Mano Subterránea",
+  "item.plasma.terrak_translate": "Traslado",
+  "item.plasma.terrak_power": "Potenciación",
+  "item.plasma.terrak_excalibur": "Excalibur",
+  "item.plasma.terrak_speed": "Potencia de Velocidad",
+  "item.plasma.terrak_shockwave": "Onda de Choque",
+  "item.plasma.terrak_charge": "Embestida",
+  "item.plasma.terrak_vengeance": "Venganza Adaptativa"
 }

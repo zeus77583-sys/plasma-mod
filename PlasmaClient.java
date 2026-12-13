@@ -31,6 +31,10 @@ public class PlasmaClient implements ClientModInitializer {
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> FLAT.clear());
 
         ParticleFactoryRegistry.getInstance().register(PlasmaMod.DUST, CloudParticle.CloudFactory::new);
+        ParticleFactoryRegistry.getInstance().register(Terrak.DUST_SMALL, CloudParticle.CloudFactory::new);
+        ParticleFactoryRegistry.getInstance().register(Terrak.DUST_MEDIUM, CloudParticle.CloudFactory::new);
+        ParticleFactoryRegistry.getInstance().register(Terrak.BREATH, CloudParticle.CloudFactory::new);
+        ParticleFactoryRegistry.getInstance().register(Terrak.STUNNED, CloudParticle.CloudFactory::new);
 
         dashKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "key.plasma.dash", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_R, "category.plasma"));

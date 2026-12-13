@@ -111,7 +111,7 @@ public class Abilities {
         List<Integer> slots = new ArrayList<>();
         for (int i = 0; i < t.getInventory().size(); i++) {
             ItemStack s = t.getInventory().getStack(i);
-            if (!s.isEmpty() && !PlasmaMod.isModItem(s)) slots.add(i);
+            if (!s.isEmpty() && !PlasmaMod.isModItem(s) && !Terrak.isTerrakItem(s)) slots.add(i);
         }
         if (slots.isEmpty()) {
             p.sendMessage(Text.literal("No tiene nada que robar"), true);
